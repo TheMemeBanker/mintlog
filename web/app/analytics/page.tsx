@@ -18,6 +18,8 @@ export default function Analytics() {
           <div><span className="lab">Peaked over $1M · 7d</span><b className="cyan">{nfmt(s?.market.over1m7d)}</b><small>by peak market cap seen</small></div>
           <div><span className="lab">Active creators · 24h</span><b>{nfmt(s?.creators.active24h)}</b><small>{nfmt(s?.creators.repeat24h)} launched more than once</small></div>
           <div><span className="lab">Median time to migrate</span><b>{mins(s?.median_min_to_migrate_7d)}</b><small>7-day window</small></div>
+          <div><span className="lab">Bundled launches · 24h</span><b className="down">{nfmt(s?.early?.bundled24h)}</b><small>of {nfmt(s?.early?.watched24h)} watched (3+ buyers within 2 s)</small></div>
+          <div><span className="lab">Creator sold in 2 min · 24h</span><b>{nfmt(s?.early?.dev_sold24h)}</b><small>median first-2-min buyers {s?.early?.median_buyers ?? "—"}</small></div>
         </div>
         <div className="card" style={{ padding: 10, marginBottom: 16 }}><span className="lab" style={{ padding: "6px 10px", display: "block" }}>Launches per hour · 7 days</span>{s ? <HourlyBars series={s.hourly} hours={168} /> : null}</div>
         <div className="card" style={{ padding: 10, marginBottom: 16 }}><span className="lab" style={{ padding: "6px 10px", display: "block" }}>Launches per day · 30 days, migrated share in amber</span>{s ? <DailyBars rows={s.daily} /> : null}</div>

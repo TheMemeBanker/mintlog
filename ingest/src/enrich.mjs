@@ -23,10 +23,12 @@ async function rugcheck(mint) {
   }
   return null;
 }
-const limit = Number(process.argv[2] ?? 40);
+const limit = Number(process.argv[2] ?? 15);
+const BUDGET_MS = 4 * 60 * 1000; const started = Date.now();
 const rows = (await db.execute({ sql: `SELECT mint FROM tokens WHERE (migrated_at IS NOT NULL OR mcap_usd>20000) AND (enriched_at IS NULL OR enriched_at < ?) ORDER BY COALESCE(migrated_at,0) DESC, mcap_usd DESC LIMIT ?`, args: [now() - 4 * 3600, limit] })).rows;
 let done = 0, viaRc = 0;
 for (const { mint } of rows) {
+  if (Date.now() - started > BUDGET_MS) { console.log("enrich: time budget hit"); break; }
   const rc = await rugcheck(mint);
   let supply = null, holders = [], top10 = null, mintAuth = null, freezeAuth = null, total = null, score = null, risks = null, insiders = null, lpLocked = null, pad = null;
   if (rc) {

@@ -3,6 +3,7 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Header, Footer } from "@/components/Chrome";
+import { Swap } from "@/components/Swap";
 import { ago, dataUrl, mins, nfmt, pct, price, short, sol, usd, type Holder, type Risk, type TokenDetail } from "@/lib/data";
 
 type Pair = { pairAddress: string; dexId: string; url: string; priceUsd?: string; marketCap?: number; fdv?: number; liquidity?: { usd?: number }; volume?: { h24?: number; h6?: number; h1?: number }; txns?: { h24?: { buys: number; sells: number }; h1?: { buys: number; sells: number } }; priceChange?: { m5?: number; h1?: number; h6?: number; h24?: number }; pairCreatedAt?: number; info?: { websites?: { url: string }[]; socials?: { type: string; url: string }[]; imageUrl?: string }; baseToken: { address: string; name: string; symbol: string } };
@@ -88,7 +89,7 @@ function Inner() {
             </div>
           </div>
         </div>
-        <div style={{ marginTop: 14 }}><Copy v={mint} /></div>
+        <div style={{ marginTop: 14, display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}><Copy v={mint} /><Swap mint={mint} symbol={sym || "TOKEN"} /></div>
       </section>
       <div className="stats" style={{ marginBottom: 16 }}>
         <div><span className="lab">Price</span><b>{price(p)}</b><small className={pair?.priceChange?.h1 != null ? (pair.priceChange.h1 >= 0 ? "up" : "down") : undefined}>{pair?.priceChange ? `${pct(pair.priceChange.h1)} 1h · ${pct(pair.priceChange.h24)} 24h` : pair === null ? "no DexScreener pair" : "no recent trades"}</small></div>
@@ -135,6 +136,22 @@ function Inner() {
           </div>
         </div>
       </div>
+      {d?.early_done != null && (
+        <section className="sec" style={{ paddingBottom: 0 }}>
+          <div className="sec-h"><h2>First two minutes</h2><span className="lab">every trade on the curve from launch, captured live</span></div>
+          <div className="stats" style={{ marginBottom: 12 }}>
+            <div><span className="lab">Buyers</span><b>{nfmt(d.early_buyers)}</b><small>{nfmt(d.early_trades)} trades</small></div>
+            <div><span className="lab">SOL in</span><b className="cyan">{sol(d.early_sol)}</b><small>{sol(d.early_sell_sol)} sold back</small></div>
+            <div><span className="lab">Bundle</span><b className={(d.bundle_buyers ?? 0) >= 3 ? "down" : undefined}>{(d.bundle_buyers ?? 0) >= 3 ? `${d.bundle_buyers} wallets` : "none"}</b><small>{(d.bundle_buyers ?? 0) > 0 ? `${sol(d.bundle_sol)} within 2 s of launch` : "no buys within 2 s of launch"}</small></div>
+            <div><span className="lab">Creator</span><b className={d.dev_sold_early ? "down" : "up"}>{d.dev_sold_early ? "SOLD" : "held"}</b><small>in the first two minutes</small></div>
+          </div>
+          {d.early.length > 0 && (
+            <div className="tbl"><table><thead><tr><th>#</th><th>t+</th><th>Side</th><th>Wallet</th><th className="num">SOL</th><th className="num">Mcap (SOL)</th><th>Tx</th></tr></thead><tbody>
+              {d.early.map((e) => <tr key={e.seq}><td className="mono" style={{ color: "var(--muted)" }}>{e.seq}</td><td className="num">{(e.ms / 1000).toFixed(1)}s</td><td><span className={`pill ${e.side === "buy" ? "green" : "red"}`}>{e.side}</span>{e.trader && e.trader === d.creator ? <span className="pill amber" style={{ marginLeft: 6 }}>creator</span> : null}</td><td className="mono"><a href={`https://solscan.io/account/${e.trader}`} target="_blank" rel="noopener noreferrer">{short(e.trader, 5)}</a></td><td className="num">{e.sol.toFixed(3)}</td><td className="num">{e.mcap_sol != null ? e.mcap_sol.toFixed(1) : "—"}</td><td>{e.sig ? <a href={`https://solscan.io/tx/${e.sig}`} target="_blank" rel="noopener noreferrer" className="mono" style={{ fontSize: 12 }}>view</a> : "—"}</td></tr>)}
+            </tbody></table></div>
+          )}
+        </section>
+      )}
       {d?.description && <div className="card" style={{ marginTop: 16 }}><span className="lab">Description (from the token's metadata)</span><p style={{ margin: "8px 0 0", color: "var(--body)", whiteSpace: "pre-wrap" }}>{d.description}</p></div>}
       {d?.siblings && d.siblings.length > 0 && (
         <section className="sec">

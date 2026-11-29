@@ -22,7 +22,7 @@ export default function Launches() {
           <select value={only} onChange={(e) => setOnly(e.target.value)}><option value="all">all</option><option value="market">with market data</option><option value="migrated">migrated only</option></select>
           <span className="lab">{rows.length} shown</span>
         </div>
-        <LaunchTable rows={rows} now={now} />
+        <LaunchTable rows={rows} now={now} solUsd={s?.sol_usd} />
       </section>
       <Footer generated={s?.generated} />
     </div>

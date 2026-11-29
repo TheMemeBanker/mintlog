@@ -38,7 +38,7 @@ export default function Home() {
       </section>
       <section className="sec">
         <div className="sec-h"><h2>The tape</h2><span className="lab">latest {Math.min(40, latest?.length ?? 0)} launches</span><Link href="/launches/" className="more">All launches →</Link></div>
-        <LaunchTable rows={(latest ?? []).slice(0, 40)} now={now} />
+        <LaunchTable rows={(latest ?? []).slice(0, 40)} now={now} solUsd={s?.sol_usd} />
       </section>
       <div className="grid2">
         <section className="sec">

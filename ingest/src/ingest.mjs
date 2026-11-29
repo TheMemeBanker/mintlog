@@ -98,17 +98,78 @@ async function sweep(sinceSec, limit) {
 }
 const num = (v) => (v == null ? null : Number(v));
 
+/* ------------------------------------------------ first two minutes of trading */
+// Every new mint is watched on the SAME socket for WATCH_MS: each trade is stored, then summarised into the token row
+// (distinct buyers, SOL in, sells, buys landing in the first 2 s = bundle, whether the creator sold). One socket per IP only.
+const WATCH_MS = 120000;
+const watch = new Map(); // mint -> { t0, creator, trades: [], seq }
+let solUsd = null;
+// Subscriptions are batched: one subscribe message per BATCH_MS for the mints created in that window, one unsubscribe
+// per batch after WATCH_MS. Per-mint messages made PumpPortal go silent. EARLY=0 disables the whole feature.
+const EARLY = process.env.EARLY === "1"; // off by default: per-mint trade subscriptions made PumpPortal go silent and drop creates (11-29)
+const BATCH_MS = 45000;
+let pendingSub = [];
+function watchStart(j) {
+  if (!EARLY) return;
+  watch.set(j.mint, { t0: Date.now(), creator: j.traderPublicKey ?? null, trades: [], seq: 0, sol0: j.solAmount ?? 0 });
+  pendingSub.push(j.mint);
+}
+setInterval(() => {
+  if (!pendingSub.length) return;
+  const batch = pendingSub; pendingSub = [];
+  try { ws.send(JSON.stringify({ method: "subscribeTokenTrade", keys: batch })); } catch {}
+  setTimeout(async () => {
+    try { ws.send(JSON.stringify({ method: "unsubscribeTokenTrade", keys: batch })); } catch {}
+    for (const m of batch) await watchEnd(m);
+  }, WATCH_MS);
+}, BATCH_MS);
+function onTrade(j) {
+  const w = watch.get(j.mint); if (!w) return;
+  w.seq++;
+  w.trades.push({ sig: j.signature ?? null, trader: j.traderPublicKey ?? null, side: j.txType, sol: Number(j.solAmount ?? 0), tokens: Number(j.tokenAmount ?? 0), mcap: j.marketCapSol ?? null, ms: Date.now() - w.t0, seq: w.seq });
+  if (w.seq === 1 && !firstRawLogged) { firstRawLogged = true; log("first trade raw:", JSON.stringify(j).slice(0, 400)); }
+  if (j.marketCapSol != null) liveMcap.set(j.mint, { mcap: j.marketCapSol, at: now() });
+}
+let firstRawLogged = false;
+const liveMcap = new Map();
+async function watchEnd(mint) {
+  const w = watch.get(mint); if (!w) return;
+  watch.delete(mint);
+  const buys = w.trades.filter((t) => t.side === "buy"), sells = w.trades.filter((t) => t.side === "sell");
+  const buyers = new Set(buys.map((t) => t.trader).filter(Boolean));
+  const bundle = buys.filter((t) => t.ms <= 2000 && t.trader !== w.creator);
+  const bundleBuyers = new Set(bundle.map((t) => t.trader).filter(Boolean));
+  const devSold = sells.some((t) => t.trader && t.trader === w.creator) ? 1 : 0;
+  const stmts = [{ sql: `UPDATE tokens SET early_buyers=?, early_sol=?, early_sells=?, early_sell_sol=?, bundle_buyers=?, bundle_sol=?, dev_sold_early=?, early_trades=?, early_done=? WHERE mint=?`,
+    args: [buyers.size, round(buys.reduce((s, t) => s + t.sol, 0)), sells.length, round(sells.reduce((s, t) => s + t.sol, 0)), bundleBuyers.size, round(bundle.reduce((s, t) => s + t.sol, 0)), devSold, w.trades.length, now(), mint] }];
+  for (const t of w.trades.slice(0, 60)) stmts.push({ sql: `INSERT INTO early_trades (mint,sig,trader,side,sol,tokens,mcap_sol,ms,seq) VALUES (?,?,?,?,?,?,?,?,?)`, args: [mint, t.sig, t.trader, t.side, t.sol, t.tokens, t.mcap, t.ms, t.seq] });
+  try { await db.batch(stmts, "write"); } catch (e) { log("watchEnd write failed", e.message); }
+}
+const round = (v) => Math.round(v * 1e4) / 1e4;
+// live market cap from the trade stream (SOL) flushed every 20 s; SOL/USD from DexScreener hourly
+setInterval(async () => {
+  if (!liveMcap.size) return;
+  const stmts = [...liveMcap].map(([m, v]) => ({ sql: `UPDATE tokens SET mcap_sol_live=?, mcap_live_at=? WHERE mint=?`, args: [v.mcap, v.at, m] }));
+  liveMcap.clear();
+  try { await db.batch(stmts, "write"); } catch (e) { log("live mcap write failed", e.message); }
+}, 20000);
+async function fetchSol() {
+  try { const r = await fetch("https://api.dexscreener.com/tokens/v1/solana/So11111111111111111111111111111111111111112", { signal: AbortSignal.timeout(15000) }); const ps = await r.json(); const p = (ps ?? []).sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0))[0]; if (p?.priceUsd) { solUsd = Number(p.priceUsd); await db.execute({ sql: `INSERT INTO meta (k,v) VALUES ('sol_usd',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`, args: [String(solUsd)] }); } } catch (e) { log("sol price failed", e.message); }
+}
+fetchSol(); setInterval(fetchSol, 60 * 60 * 1000);
+
 /* --------------------------------------------------------------- websocket */
 let ws, lastMsg = 0, created = 0, migrated = 0;
 function connect() {
   ws = new WebSocket(WS_URL);
-  ws.onopen = () => { log("ws open"); ws.send(JSON.stringify({ method: "subscribeNewToken" })); ws.send(JSON.stringify({ method: "subscribeMigration" })); };
+  ws.onopen = () => { log("ws open"); ws.send(JSON.stringify({ method: "subscribeNewToken" })); ws.send(JSON.stringify({ method: "subscribeMigration" })); if (watch.size) ws.send(JSON.stringify({ method: "subscribeTokenTrade", keys: [...watch.keys()] })); };
   ws.onmessage = async (e) => {
     lastMsg = Date.now();
     let j; try { j = JSON.parse(e.data); } catch { return; }
     try {
-      if (j.txType === "create" && j.mint) { created++; await onCreate(j); }
+      if (j.txType === "create" && j.mint) { created++; await onCreate(j); watchStart(j); }
       else if (j.txType === "migrate" && j.mint) { migrated++; await onMigrate(j); }
+      else if ((j.txType === "buy" || j.txType === "sell") && j.mint && watch.has(j.mint)) { onTrade(j); }
     } catch (err) { log("write failed", err.message); }
   };
   ws.onclose = () => { log("ws closed, reconnecting in 3s"); setTimeout(connect, 3000); };
@@ -123,4 +184,4 @@ metaWorker(); metaWorker(); metaWorker(); metaWorker();
 (async () => { await sleep(90 * 1000); while (true) { try { const [n, u] = await sweep(30 * 60, 400); log(`sweep 30m: ${n} mints, ${u} with market data`); } catch (e) { log("sweep30 failed", e.message); } await sleep(2 * 60 * 1000); } })();
 (async () => { while (true) { await sleep(10 * 60 * 1000); try { const [n, u] = await sweep(6 * 3600, 6000); log(`sweep 6h: ${n} mints, ${u} with market data`); } catch (e) { log("sweep failed", e.message); } } })();
 (async () => { await sleep(60 * 1000); while (true) { try { const r = await db.execute({ sql: `SELECT mint FROM tokens WHERE migrated_at > ? OR mcap_usd > 50000`, args: [now() - 7 * 86400] }); r.rows.forEach((x) => marketQueue.add(x.mint)); const [n, u] = await sweep(0, 0); log(`sweep migrated/7d: ${n} mints, ${u} updated`); } catch (e) { log("sweep7 failed", e.message); } await sleep(60 * 60 * 1000); } })();
-setInterval(() => log(`alive: creates=${created} migrations=${migrated} metaQueue=${metaQueue.length} busy=${metaBusy}`), 5 * 60 * 1000);
+setInterval(() => log(`alive: creates=${created} migrations=${migrated} metaQueue=${metaQueue.length} busy=${metaBusy} watching=${watch.size} sol=${solUsd}`), 5 * 60 * 1000);

@@ -34,6 +34,10 @@ export const SCHEMA = [
   )`,
   `CREATE INDEX IF NOT EXISTS events_ts ON events(ts)`,
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)`,
+  `CREATE TABLE IF NOT EXISTS early_trades (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, mint TEXT, sig TEXT, trader TEXT, side TEXT, sol REAL, tokens REAL, mcap_sol REAL, ms INTEGER, seq INTEGER
+  )`,
+  `CREATE INDEX IF NOT EXISTS early_mint ON early_trades(mint)`,
 ];
 
 export async function migrate() {
@@ -41,7 +45,8 @@ export async function migrate() {
   if (DB_URL.startsWith("file:")) { await db.execute("PRAGMA journal_mode=WAL"); await db.execute("PRAGMA busy_timeout=8000"); }
   for (const s of SCHEMA) await db.execute(s);
   // additive columns (SQLite has no ADD COLUMN IF NOT EXISTS)
-  for (const col of ["holders INTEGER", "rug_score INTEGER", "risks TEXT", "insiders INTEGER", "lp_locked_pct REAL", "launchpad_rc TEXT"]) {
+  for (const col of ["holders INTEGER", "rug_score INTEGER", "risks TEXT", "insiders INTEGER", "lp_locked_pct REAL", "launchpad_rc TEXT",
+                     "early_buyers INTEGER", "early_sol REAL", "early_sells INTEGER", "early_sell_sol REAL", "bundle_buyers INTEGER", "bundle_sol REAL", "dev_sold_early INTEGER", "early_trades INTEGER", "early_done INTEGER", "mcap_sol_live REAL", "mcap_live_at INTEGER"]) {
     try { await db.execute(`ALTER TABLE tokens ADD COLUMN ${col}`); } catch {}
   }
 }

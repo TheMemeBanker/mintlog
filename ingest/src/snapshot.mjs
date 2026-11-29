@@ -14,7 +14,7 @@ const q = async (sql, args = []) => (await db.execute({ sql, args })).rows.map((
 const one = async (sql, args = []) => (await q(sql, args))[0];
 const n = (v) => (v == null ? null : Number(v));
 
-const TOKEN_COLS = `mint,name,symbol,image,creator,created_at,initial_sol,initial_buy_tokens,mcap_sol_create,pool,migrated_at,price_usd,mcap_usd,liq_usd,vol24_usd,buys24,sells24,price_chg_1h,price_chg_24h,pair,dex,market_at,peak_mcap_usd,website,twitter,telegram,top10_pct,mint_auth,freeze_auth,supply,holders,rug_score,insiders,lp_locked_pct,enriched_at`;
+const TOKEN_COLS = `mint,name,symbol,image,creator,created_at,initial_sol,initial_buy_tokens,mcap_sol_create,pool,migrated_at,price_usd,mcap_usd,liq_usd,vol24_usd,buys24,sells24,price_chg_1h,price_chg_24h,pair,dex,market_at,peak_mcap_usd,website,twitter,telegram,top10_pct,mint_auth,freeze_auth,supply,holders,rug_score,insiders,lp_locked_pct,enriched_at,early_buyers,early_sol,early_sells,early_sell_sol,bundle_buyers,bundle_sol,dev_sold_early,early_trades,early_done,mcap_sol_live,mcap_live_at`;
 const slim = (r) => ({ ...r, created_at: n(r.created_at), migrated_at: n(r.migrated_at), mtm: r.migrated_at && r.created_at ? Math.round((r.migrated_at - r.created_at) / 60) : null });
 
 /* ---- stats */
@@ -34,7 +34,10 @@ const mtmHist = await q(`SELECT CASE WHEN m<5 THEN '<5m' WHEN m<15 THEN '5-15m' 
 const creatorsStats = { active24h: await c(`SELECT COUNT(DISTINCT creator) n FROM tokens WHERE created_at>?`, [t - 86400]), repeat24h: await c(`SELECT COUNT(*) n FROM (SELECT creator FROM tokens WHERE created_at>? GROUP BY creator HAVING COUNT(*)>1)`, [t - 86400]), serial7d: await c(`SELECT COUNT(*) n FROM (SELECT creator FROM tokens WHERE created_at>? GROUP BY creator HAVING COUNT(*)>=5)`, [t - 7 * 86400]) };
 const market = { withMarket24h: await c(`SELECT COUNT(*) n FROM tokens WHERE created_at>? AND mcap_usd IS NOT NULL`, [t - 86400]), over50k24h: await c(`SELECT COUNT(*) n FROM tokens WHERE created_at>? AND mcap_usd>50000`, [t - 86400]), over1m7d: await c(`SELECT COUNT(*) n FROM tokens WHERE created_at>? AND peak_mcap_usd>1000000`, [t - 7 * 86400]), dead24h: await c(`SELECT COUNT(*) n FROM tokens WHERE created_at>? AND created_at<? AND (liq_usd IS NULL OR liq_usd<1000) AND migrated_at IS NULL`, [t - 86400, t - 3600]) };
 const firstSeen = n((await one(`SELECT MIN(created_at) m FROM tokens`)).m);
-const stats = { generated: t, since: firstSeen, launches, migrations, migration_rate: { h24: await migRate(86400), d7: await migRate(7 * 86400) }, median_min_to_migrate_7d: (() => { const v = median(mtm.map((r) => Number(r.m))); return v == null ? null : Math.round(v); })(), hourly: hourly.map((r) => ({ t: Number(r.h), launches: Number(r.launches), migrations: hm.get(Number(r.h)) ?? 0 })), daily: daily.map((r) => ({ d: Number(r.d), launches: Number(r.launches), migrated: Number(r.migrated) })), hour_of_day: hod.map((r) => ({ h: Number(r.h), n: Number(r.n) })), initial_sol_hist: initHist.map((r) => ({ b: r.b, n: Number(r.n) })), mtm_hist: mtmHist.map((r) => ({ b: r.b, n: Number(r.n) })), creators: creatorsStats, market };
+const solUsd = n((await one(`SELECT v FROM meta WHERE k='sol_usd'`))?.v);
+const earlyRows = await q(`SELECT early_buyers b, early_sol s FROM tokens WHERE early_done>? ORDER BY early_buyers`, [t - 86400]);
+const early = { watched24h: earlyRows.length, bundled24h: await c(`SELECT COUNT(*) n FROM tokens WHERE early_done>? AND bundle_buyers>=3`, [t - 86400]), dev_sold24h: await c(`SELECT COUNT(*) n FROM tokens WHERE early_done>? AND dev_sold_early=1`, [t - 86400]), median_buyers: median(earlyRows.map((r) => Number(r.b))), median_sol: median([...earlyRows].sort((a, b) => Number(a.s) - Number(b.s)).map((r) => Number(r.s))) };
+const stats = { generated: t, since: firstSeen, sol_usd: solUsd, early, launches, migrations, migration_rate: { h24: await migRate(86400), d7: await migRate(7 * 86400) }, median_min_to_migrate_7d: (() => { const v = median(mtm.map((r) => Number(r.m))); return v == null ? null : Math.round(v); })(), hourly: hourly.map((r) => ({ t: Number(r.h), launches: Number(r.launches), migrations: hm.get(Number(r.h)) ?? 0 })), daily: daily.map((r) => ({ d: Number(r.d), launches: Number(r.launches), migrated: Number(r.migrated) })), hour_of_day: hod.map((r) => ({ h: Number(r.h), n: Number(r.n) })), initial_sol_hist: initHist.map((r) => ({ b: r.b, n: Number(r.n) })), mtm_hist: mtmHist.map((r) => ({ b: r.b, n: Number(r.n) })), creators: creatorsStats, market };
 
 /* ---- lists */
 const latest = (await q(`SELECT ${TOKEN_COLS} FROM tokens WHERE created_at IS NOT NULL ORDER BY created_at DESC LIMIT 300`)).map(slim);
@@ -54,7 +57,8 @@ for (const mint of detailMints) {
   const cr = tok.creator ? await one(`SELECT * FROM creators WHERE wallet=?`, [tok.creator]) : null;
   const siblings = tok.creator ? (await q(`SELECT mint,name,symbol,created_at,migrated_at,mcap_usd,peak_mcap_usd FROM tokens WHERE creator=? AND mint<>? ORDER BY created_at DESC LIMIT 20`, [tok.creator, mint])).map(slim) : [];
   const ev = await q(`SELECT type,ts,sig FROM events WHERE mint=? ORDER BY ts`, [mint]);
-  const d = { ...slim(tok), top_holders: tok.top_holders ? JSON.parse(tok.top_holders) : null, risks: tok.risks ? JSON.parse(tok.risks) : null, creator_stats: cr, siblings, events: ev, generated: t };
+  const early = await q(`SELECT sig,trader,side,sol,tokens,mcap_sol,ms,seq FROM early_trades WHERE mint=? ORDER BY seq LIMIT 40`, [mint]);
+  const d = { ...slim(tok), early, sol_usd: solUsd, top_holders: tok.top_holders ? JSON.parse(tok.top_holders) : null, risks: tok.risks ? JSON.parse(tok.risks) : null, creator_stats: cr, siblings, events: ev, generated: t };
   fs.writeFileSync(path.join(OUT, "t", `${mint}.json`), JSON.stringify(d));
   keep.add(`${mint}.json`);
 }

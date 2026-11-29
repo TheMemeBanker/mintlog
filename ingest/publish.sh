@@ -4,7 +4,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$(cd .. && pwd)"
-node src/enrich.mjs 40 >> publish.log 2>&1 || true
+# one publisher at a time; a stale lock (>15 min) is ignored
+LOCK="$ROOT/ingest/.publish.lock"
+if [ -d "$LOCK" ] && [ $(( $(date +%s) - $(stat -f %m "$LOCK") )) -lt 900 ]; then echo "locked, skip $(date -u +%H:%MZ)" >> publish.log; exit 0; fi
+mkdir -p "$LOCK"; trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+node src/enrich.mjs 15 >> publish.log 2>&1 || true
 OUT="$ROOT/.data" node src/snapshot.mjs >> publish.log 2>&1
 # the data branch must carry the workflow file, or a push to it triggers nothing
 mkdir -p "$ROOT/.data/.github/workflows" && cp "$ROOT/.github/workflows/pages.yml" "$ROOT/.data/.github/workflows/pages.yml"
