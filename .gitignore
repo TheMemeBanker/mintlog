@@ -7,3 +7,5 @@ ingest/mintlog.db*
 ingest/*.log
 .DS_Store
 .env*
+.data/
+web/public/data

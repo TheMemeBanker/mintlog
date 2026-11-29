@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const OUT = process.env.OUT ?? path.resolve(here, "../../web/public/data");
+const OUT = process.env.OUT ?? path.resolve(here, "../../.data");
 fs.mkdirSync(path.join(OUT, "t"), { recursive: true });
 fs.mkdirSync(path.join(OUT, "c"), { recursive: true });
 const t = now();

@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
-# Enrich what matters, write the snapshot JSON, commit and push (GitHub Pages redeploys). Run every 10 min by launchd.
+# Enrich what matters, write the snapshot JSON into the data repo (.data = orphan branch "data", one commit,
+# force-pushed every run so the main repo never grows), which triggers the Pages build. Run every 10 min by launchd.
 set -euo pipefail
 cd "$(dirname "$0")"
+ROOT="$(cd .. && pwd)"
 node src/enrich.mjs 40 >> publish.log 2>&1 || true
-node src/snapshot.mjs >> publish.log 2>&1
-cd ..
-git add web/public/data >/dev/null
-if git diff --cached --quiet; then echo "no change" >> ingest/publish.log; exit 0; fi
-git -c user.name=TheMemeBanker -c user.email=TheMemeBanker@users.noreply.github.com commit -q -m "data: snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
-git push -q origin main >> ingest/publish.log 2>&1 || echo "push failed" >> ingest/publish.log
+OUT="$ROOT/.data" node src/snapshot.mjs >> publish.log 2>&1
+cd "$ROOT/.data"
+git add -A >/dev/null
+if git rev-parse --verify HEAD >/dev/null 2>&1; then
+  git commit -q --amend -m "data: $(date -u +%Y-%m-%dT%H:%MZ)" || { echo "no change" >> "$ROOT/ingest/publish.log"; exit 0; }
+else
+  git commit -q -m "data: $(date -u +%Y-%m-%dT%H:%MZ)"
+fi
+git push -q -f origin data >> "$ROOT/ingest/publish.log" 2>&1 || echo "push failed" >> "$ROOT/ingest/publish.log"
+echo "published $(date -u +%H:%MZ)" >> "$ROOT/ingest/publish.log"

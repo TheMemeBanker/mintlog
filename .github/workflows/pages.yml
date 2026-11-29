@@ -1,6 +1,6 @@
 name: pages
 on:
-  push: { branches: [main] }
+  push: { branches: [main, data] }
   workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: true }
@@ -9,6 +9,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
+      - name: Pull the latest data snapshot (orphan branch "data")
+        run: |
+          rm -rf web/public/data && mkdir -p web/public/data
+          git fetch --depth 1 origin data && git --work-tree=web/public/data checkout origin/data -- . || echo "no data branch yet"
+          ls web/public/data | head
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: npm ci
