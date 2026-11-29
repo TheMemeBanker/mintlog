@@ -1,0 +1,14 @@
+{
+  "name": "mintlog-ingest",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "ingest": "node src/ingest.mjs",
+    "snapshot": "node src/snapshot.mjs",
+    "enrich": "node src/enrich.mjs"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.14.0"
+  }
+}
