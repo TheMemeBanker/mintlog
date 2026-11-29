@@ -50,5 +50,5 @@ export function ago(ts: number | null | undefined, nowS = Math.floor(Date.now() 
   const s = Math.max(0, nowS - ts);
   if (s < 60) return `${s}s`; if (s < 3600) return `${Math.floor(s / 60)}m`; if (s < 86400) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h`;
 }
-export const mins = (m: number | null | undefined) => (m == null ? "—" : m < 60 ? `${m}m` : m < 1440 ? `${(m / 60).toFixed(1)}h` : `${(m / 1440).toFixed(1)}d`);
+export const mins = (m: number | null | undefined) => (m == null ? "—" : m < 60 ? `${Math.round(m)}m` : m < 1440 ? `${(m / 60).toFixed(1)}h` : `${(m / 1440).toFixed(1)}d`);
 export const price = (v: number | null | undefined) => { if (v == null) return "—"; if (v >= 1) return `$${v.toFixed(2)}`; if (v >= 0.0001) return `$${v.toFixed(6)}`; const e = Math.floor(Math.log10(v)); const z = -e - 1; return `$0.0${z > 0 ? `(${z})` : ""}${Math.round(v * 10 ** (-e + 3)).toString().slice(0, 4)}`; };

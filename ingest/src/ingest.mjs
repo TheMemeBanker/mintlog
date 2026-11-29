@@ -120,6 +120,7 @@ setInterval(() => { if (Date.now() - lastMsg > 120000) { log("ws silent 2 min, f
 /* ------------------------------------------------------------------ loops */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 metaWorker(); metaWorker(); metaWorker(); metaWorker();
+(async () => { await sleep(90 * 1000); while (true) { try { const [n, u] = await sweep(30 * 60, 400); log(`sweep 30m: ${n} mints, ${u} with market data`); } catch (e) { log("sweep30 failed", e.message); } await sleep(2 * 60 * 1000); } })();
 (async () => { while (true) { await sleep(10 * 60 * 1000); try { const [n, u] = await sweep(6 * 3600, 6000); log(`sweep 6h: ${n} mints, ${u} with market data`); } catch (e) { log("sweep failed", e.message); } } })();
 (async () => { await sleep(60 * 1000); while (true) { try { const r = await db.execute({ sql: `SELECT mint FROM tokens WHERE migrated_at > ? OR mcap_usd > 50000`, args: [now() - 7 * 86400] }); r.rows.forEach((x) => marketQueue.add(x.mint)); const [n, u] = await sweep(0, 0); log(`sweep migrated/7d: ${n} mints, ${u} updated`); } catch (e) { log("sweep7 failed", e.message); } await sleep(60 * 60 * 1000); } })();
 setInterval(() => log(`alive: creates=${created} migrations=${migrated} metaQueue=${metaQueue.length} busy=${metaBusy}`), 5 * 60 * 1000);
