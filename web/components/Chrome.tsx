@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Lockup } from "./Brand";
+import { Search } from "./Search";
 
 const NAV = [["/", "Tape"], ["/launches/", "Launches"], ["/migrations/", "Migrations"], ["/trending/", "Trending"], ["/creators/", "Creators"], ["/analytics/", "Analytics"], ["/about/", "About"]] as const;
 
@@ -11,7 +12,10 @@ export function Header({ live }: { live?: string }) {
     <header className="hdr">
       <Link href="/" aria-label="MINTLOG home"><Lockup /></Link>
       <nav className="nav" aria-label="Primary">{NAV.map(([h, l]) => <Link key={h} href={h} className={path === h ? "cur" : undefined}>{l}</Link>)}</nav>
-      <span className="live hide-sm"><i aria-hidden="true" /> {live ?? "LIVE · SOLANA"}</span>
+      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+        <Search compact />
+        <span className="live hide-sm"><i aria-hidden="true" /> {live ?? "LIVE · SOLANA"}</span>
+      </div>
     </header>
   );
 }

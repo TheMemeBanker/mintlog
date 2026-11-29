@@ -26,7 +26,7 @@ export default function Home() {
         <div className="stats">
           <div><span className="lab">Launches · last hour</span><b className="cyan">{nfmt(s?.launches.h1)}</b><small>{nfmt(s?.launches.h24)} in 24h</small></div>
           <div><span className="lab">Migrations · 24h</span><b className="amber">{nfmt(s?.migrations.h24)}</b><small>{nfmt(s?.migrations.d7)} in 7d</small></div>
-          <div><span className="lab">Migration rate · 24h</span><b>{rate == null ? "—" : `${(rate * 100).toFixed(2)}%`}</b><small>of launches that reached a pool</small></div>
+          <div><span className="lab">Migration rate · 24h</span><b>{rate == null ? "—" : `${(rate * 100).toFixed(2)}%`}</b><small>{s && s.since && s.generated - s.since < 86400 ? `log is ${Math.max(1, Math.round((s.generated - s.since) / 3600))}h old, rate settles after a day` : "of launches that reached a pool"}</small></div>
           <div><span className="lab">Median time to migrate</span><b>{mins(s?.median_min_to_migrate_7d)}</b><small>7-day window</small></div>
           <div><span className="lab">Dead within an hour</span><b>{nfmt(s?.market.dead24h)}</b><small>24h launches with under $1k liquidity</small></div>
           <div><span className="lab">Serial creators · 7d</span><b>{nfmt(s?.creators.serial7d)}</b><small>wallets with 5+ launches</small></div>

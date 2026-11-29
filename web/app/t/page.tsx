@@ -91,7 +91,7 @@ function Inner() {
         <div style={{ marginTop: 14 }}><Copy v={mint} /></div>
       </section>
       <div className="stats" style={{ marginBottom: 16 }}>
-        <div><span className="lab">Price</span><b>{price(p)}</b><small className={pair?.priceChange?.h1 != null ? (pair.priceChange.h1 >= 0 ? "up" : "down") : undefined}>{pct(pair?.priceChange?.h1)} 1h · {pct(pair?.priceChange?.h24)} 24h</small></div>
+        <div><span className="lab">Price</span><b>{price(p)}</b><small className={pair?.priceChange?.h1 != null ? (pair.priceChange.h1 >= 0 ? "up" : "down") : undefined}>{pair?.priceChange ? `${pct(pair.priceChange.h1)} 1h · ${pct(pair.priceChange.h24)} 24h` : pair === null ? "no DexScreener pair" : "no recent trades"}</small></div>
         <div><span className="lab">Market cap</span><b>{usd(mcap)}</b><small>peak seen {usd(d?.peak_mcap_usd)}</small></div>
         <div><span className="lab">Liquidity</span><b>{usd(liq)}</b><small>{pair?.dexId ?? d?.dex ?? "—"}</small></div>
         <div><span className="lab">Volume 24h</span><b>{usd(pair?.volume?.h24 ?? d?.vol24_usd)}</b><small>{nfmt(pair?.txns?.h24?.buys ?? d?.buys24)} buys · {nfmt(pair?.txns?.h24?.sells ?? d?.sells24)} sells</small></div>
