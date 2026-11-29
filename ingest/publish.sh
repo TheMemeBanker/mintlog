@@ -6,6 +6,8 @@ cd "$(dirname "$0")"
 ROOT="$(cd .. && pwd)"
 node src/enrich.mjs 40 >> publish.log 2>&1 || true
 OUT="$ROOT/.data" node src/snapshot.mjs >> publish.log 2>&1
+# the data branch must carry the workflow file, or a push to it triggers nothing
+mkdir -p "$ROOT/.data/.github/workflows" && cp "$ROOT/.github/workflows/pages.yml" "$ROOT/.data/.github/workflows/pages.yml"
 cd "$ROOT/.data"
 git add -A >/dev/null
 if git rev-parse --verify HEAD >/dev/null 2>&1; then
