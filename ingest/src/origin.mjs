@@ -77,7 +77,7 @@ for (const r of rows) {
         const d = solDeltas(tx); const curve = d.find((x) => x.k === r.bonding_curve);
         const paid = d.find((x) => x.k === payer)?.d ?? 0;
         if (s.signature === r.create_sig) { createSlot = s.slot; continue; }
-        if (curve && curve.d > 0.001 && paid < 0) buys.push({ wallet: payer, sol: Math.round(-paid * 1e4) / 1e4, slot: s.slot, sig: s.signature });
+        if (curve && curve.d > 0.004 && paid < -0.004) buys.push({ wallet: payer, sol: Math.round(-paid * 1e4) / 1e4, slot: s.slot, sig: s.signature });
       }
       if (createSlot == null && window[0]) createSlot = window[0].slot;
       const early = buys.filter((b) => createSlot != null && b.slot <= createSlot + 2 && b.wallet !== r.creator);
