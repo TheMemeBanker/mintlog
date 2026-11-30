@@ -9,6 +9,7 @@ LOCK="$ROOT/ingest/.publish.lock"
 if [ -d "$LOCK" ] && [ $(( $(date +%s) - $(stat -f %m "$LOCK") )) -lt 900 ]; then echo "locked, skip $(date -u +%H:%MZ)" >> publish.log; exit 0; fi
 mkdir -p "$LOCK"; trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 node src/enrich.mjs 15 >> publish.log 2>&1 || true
+node src/origin.mjs 6 >> publish.log 2>&1 || true
 OUT="$ROOT/.data" node src/snapshot.mjs >> publish.log 2>&1
 # the data branch must carry the workflow file, or a push to it triggers nothing
 mkdir -p "$ROOT/.data/.github/workflows" && cp "$ROOT/.github/workflows/pages.yml" "$ROOT/.data/.github/workflows/pages.yml"
@@ -19,5 +20,6 @@ if git rev-parse --verify HEAD >/dev/null 2>&1; then
 else
   git commit -q -m "data: $(date -u +%Y-%m-%dT%H:%MZ)"
 fi
-git push -q -f origin data >> "$ROOT/ingest/publish.log" 2>&1 || echo "push failed" >> "$ROOT/ingest/publish.log"
+# abort a stalled push instead of hanging the tick (under 1 KB/s for 45 s)
+git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=45 -c http.postBuffer=52428800 push -q -f origin data >> "$ROOT/ingest/publish.log" 2>&1 || echo "push failed" >> "$ROOT/ingest/publish.log"
 echo "published $(date -u +%H:%MZ)" >> "$ROOT/ingest/publish.log"

@@ -3,9 +3,10 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Header, Footer } from "@/components/Chrome";
 import { LaunchTable } from "@/components/TokenRow";
-import { ago, dataUrl, nfmt, sol, useData, type Token } from "@/lib/data";
+import Link from "next/link";
+import { ago, dataUrl, nfmt, short, sol, useData, type Token } from "@/lib/data";
 
-type CreatorFile = { wallet: string; launches: number; migrations: number; first_seen: number; last_seen: number; sol_spent: number; tokens: Token[]; generated: number };
+type CreatorFile = { wallet: string; launches: number; migrations: number; first_seen: number; last_seen: number; sol_spent: number; funder?: string | null; funded_at?: number | null; funded_sol?: number | null; funder_busy?: number | null; tx_count?: number | null; origin_at?: number | null; funded_siblings?: { wallet: string; launches: number; migrations: number; funded_sol: number | null; funded_at: number | null }[]; tokens: Token[]; generated: number };
 function Inner() {
   const w = useSearchParams().get("w") ?? "";
   const [c, setC] = useState<CreatorFile | null | undefined>(undefined);
@@ -28,6 +29,22 @@ function Inner() {
         <div><span className="lab">SOL into dev buys</span><b>{c ? sol(c.sol_spent) : sol(rows.reduce((s, t) => s + (t.initial_sol ?? 0), 0))}</b><small>sum of first buys</small></div>
         <div><span className="lab">Last launch</span><b>{ago(c?.last_seen ?? rows[0]?.created_at, now)}</b><small>first seen {ago(c?.first_seen ?? rows[rows.length - 1]?.created_at, now)} ago</small></div>
       </div>
+      {c?.origin_at != null && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <span className="lab">Where the SOL came from</span>
+          <dl className="kv" style={{ marginTop: 10 }}>
+            <dt>Funding wallet</dt><dd>{c.funder ? <a href={`https://solscan.io/account/${c.funder}`} target="_blank" rel="noopener noreferrer">{short(c.funder, 6)}</a> : c.funder_busy ? "busy wallet (3,000+ txs), not traced" : "—"}</dd>
+            <dt>First funding</dt><dd>{c.funded_sol != null ? `${sol(c.funded_sol)} · ${ago(c.funded_at, now)} ago` : "—"}</dd>
+            <dt>Wallet activity</dt><dd>{c.tx_count != null ? `${nfmt(c.tx_count)}${c.funder_busy ? "+" : ""} txs` : "—"}</dd>
+            <dt>Other creators from the same funder</dt><dd>{c.funded_siblings?.length ? nfmt(c.funded_siblings.length) : "none in the log"}</dd>
+          </dl>
+          {c.funded_siblings && c.funded_siblings.length > 0 && (
+            <div className="tbl" style={{ marginTop: 12 }}><table><thead><tr><th>Creator</th><th className="num">Launches</th><th className="num">Migrated</th><th className="num">Funded</th></tr></thead><tbody>
+              {c.funded_siblings.map((s) => <tr key={s.wallet}><td><Link href={`/c/?w=${s.wallet}`} className="mono">{short(s.wallet, 6)}</Link></td><td className="num">{nfmt(s.launches)}</td><td className="num">{nfmt(s.migrations)}</td><td className="num">{sol(s.funded_sol)}</td></tr>)}
+            </tbody></table></div>
+          )}
+        </div>
+      )}
       <LaunchTable rows={rows} now={now} />
       {!c && rows.length === 0 && <div className="notice" style={{ marginTop: 16 }}>This wallet is not in the current snapshot. The log only knows launches since it began.</div>}
     </>

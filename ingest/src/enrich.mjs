@@ -2,6 +2,8 @@
 // report (free, no key), with authorities from RPC as a fallback. Public RPCs refuse getTokenLargestAccounts, RugCheck does not.
 import { db, now, openForRead } from "./db.mjs";
 await openForRead();
+// a hung network call must never hold the publisher: hard stop
+setTimeout(() => { console.log("enrich: hard exit after 5 min"); process.exit(0); }, 180000);
 const RPCS = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const prim = (v) => (v == null ? null : typeof v === "number" || typeof v === "string" ? v : typeof v === "boolean" ? (v ? 1 : 0) : JSON.stringify(v));
@@ -24,12 +26,12 @@ async function rugcheck(mint) {
   return null;
 }
 const limit = Number(process.argv[2] ?? 15);
-const BUDGET_MS = 4 * 60 * 1000; const started = Date.now();
+const BUDGET_MS = 2 * 60 * 1000; const started = Date.now();
 const rows = (await db.execute({ sql: `SELECT mint FROM tokens WHERE (migrated_at IS NOT NULL OR mcap_usd>20000) AND (enriched_at IS NULL OR enriched_at < ?) ORDER BY COALESCE(migrated_at,0) DESC, mcap_usd DESC LIMIT ?`, args: [now() - 4 * 3600, limit] })).rows;
 let done = 0, viaRc = 0;
 for (const { mint } of rows) {
   if (Date.now() - started > BUDGET_MS) { console.log("enrich: time budget hit"); break; }
-  const rc = await rugcheck(mint);
+  const rc = await Promise.race([rugcheck(mint), new Promise((r) => setTimeout(() => r(null), 45000))]);
   let supply = null, holders = [], top10 = null, mintAuth = null, freezeAuth = null, total = null, score = null, risks = null, insiders = null, lpLocked = null, pad = null;
   if (rc) {
     viaRc++;
@@ -53,3 +55,5 @@ for (const { mint } of rows) {
   await sleep(1500);
 }
 console.log(`enriched ${done}/${rows.length} (rugcheck ${viaRc})`);
+
+process.exit(0);

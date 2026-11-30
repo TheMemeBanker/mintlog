@@ -1,6 +1,8 @@
 // Writes the static JSON the site reads: stats, latest, migrations, trending, creators, per-token files.
 import { db, now, openForRead } from "./db.mjs";
 await openForRead();
+// a hung network call must never hold the publisher: hard stop
+setTimeout(() => { console.log("snapshot: hard exit after 3 min"); process.exit(0); }, 120000);
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +16,7 @@ const q = async (sql, args = []) => (await db.execute({ sql, args })).rows.map((
 const one = async (sql, args = []) => (await q(sql, args))[0];
 const n = (v) => (v == null ? null : Number(v));
 
-const TOKEN_COLS = `mint,name,symbol,image,creator,created_at,initial_sol,initial_buy_tokens,mcap_sol_create,pool,migrated_at,price_usd,mcap_usd,liq_usd,vol24_usd,buys24,sells24,price_chg_1h,price_chg_24h,pair,dex,market_at,peak_mcap_usd,website,twitter,telegram,top10_pct,mint_auth,freeze_auth,supply,holders,rug_score,insiders,lp_locked_pct,enriched_at,early_buyers,early_sol,early_sells,early_sell_sol,bundle_buyers,bundle_sol,dev_sold_early,early_trades,early_done,mcap_sol_live,mcap_live_at`;
+const TOKEN_COLS = `mint,name,symbol,image,creator,created_at,initial_sol,initial_buy_tokens,mcap_sol_create,pool,migrated_at,price_usd,mcap_usd,liq_usd,vol24_usd,buys24,sells24,price_chg_1h,price_chg_24h,pair,dex,market_at,peak_mcap_usd,website,twitter,telegram,top10_pct,mint_auth,freeze_auth,supply,holders,rug_score,insiders,lp_locked_pct,enriched_at,early_buyers,early_sol,early_sells,early_sell_sol,bundle_buyers,bundle_sol,dev_sold_early,early_trades,early_done,mcap_sol_live,mcap_live_at,cb_buyers,cb_sol,cb_same_slot,create_slot,origin_at`;
 const slim = (r) => ({ ...r, created_at: n(r.created_at), migrated_at: n(r.migrated_at), mtm: r.migrated_at && r.created_at ? Math.round((r.migrated_at - r.created_at) / 60) : null });
 
 /* ---- stats */
@@ -47,6 +49,7 @@ const byMcap = (await q(`SELECT ${TOKEN_COLS} FROM tokens WHERE created_at>? AND
 const movers = (await q(`SELECT ${TOKEN_COLS} FROM tokens WHERE market_at>? AND liq_usd>5000 AND price_chg_1h IS NOT NULL ORDER BY price_chg_1h DESC LIMIT 30`, [t - 3600 * 2])).map(slim);
 const serial = await q(`SELECT creator wallet, COUNT(*) launches7d, SUM(CASE WHEN migrated_at IS NOT NULL THEN 1 ELSE 0 END) migrated7d, SUM(initial_sol) sol7d, MAX(created_at) last FROM tokens WHERE created_at>? AND creator IS NOT NULL GROUP BY creator ORDER BY launches7d DESC LIMIT 50`, [t - 7 * 86400]);
 const winners = await q(`SELECT c.wallet, c.launches, c.migrations, c.first_seen, c.last_seen, c.sol_spent FROM creators c WHERE c.migrations>0 ORDER BY c.migrations DESC, c.launches ASC LIMIT 50`);
+const networks = await q(`SELECT funder, COUNT(*) creators, SUM(launches) launches, SUM(migrations) migrations, SUM(funded_sol) sol, MIN(funded_at) first_funded FROM creators WHERE funder IS NOT NULL GROUP BY funder HAVING COUNT(*)>=2 ORDER BY creators DESC, launches DESC LIMIT 50`);
 
 /* ---- per-token + per-creator detail files */
 const detailMints = new Set([...latest, ...migrationsL, ...byVol, ...byMcap, ...movers].map((r) => r.mint));
@@ -58,20 +61,24 @@ for (const mint of detailMints) {
   const siblings = tok.creator ? (await q(`SELECT mint,name,symbol,created_at,migrated_at,mcap_usd,peak_mcap_usd FROM tokens WHERE creator=? AND mint<>? ORDER BY created_at DESC LIMIT 20`, [tok.creator, mint])).map(slim) : [];
   const ev = await q(`SELECT type,ts,sig FROM events WHERE mint=? ORDER BY ts`, [mint]);
   const early = await q(`SELECT sig,trader,side,sol,tokens,mcap_sol,ms,seq FROM early_trades WHERE mint=? ORDER BY seq LIMIT 40`, [mint]);
-  const d = { ...slim(tok), early, sol_usd: solUsd, top_holders: tok.top_holders ? JSON.parse(tok.top_holders) : null, risks: tok.risks ? JSON.parse(tok.risks) : null, creator_stats: cr, siblings, events: ev, generated: t };
+  const d = { ...slim(tok), early, sol_usd: solUsd, first_buyers: tok.first_buyers ? JSON.parse(tok.first_buyers) : null, top_holders: tok.top_holders ? JSON.parse(tok.top_holders) : null, risks: tok.risks ? JSON.parse(tok.risks) : null, creator_stats: cr, siblings, events: ev, generated: t };
   fs.writeFileSync(path.join(OUT, "t", `${mint}.json`), JSON.stringify(d));
   keep.add(`${mint}.json`);
 }
 for (const f of fs.readdirSync(path.join(OUT, "t"))) if (!keep.has(f)) fs.unlinkSync(path.join(OUT, "t", f));
 const keepC = new Set();
-for (const w of new Set([...serial.map((r) => r.wallet), ...winners.map((r) => r.wallet)])) {
+const detailCreators = (await q(`SELECT DISTINCT creator w FROM tokens WHERE mint IN (${[...detailMints].map(() => '?').join(',')}) AND creator IS NOT NULL`, [...detailMints])).map((r) => r.w);
+for (const w of new Set([...serial.map((r) => r.wallet), ...winners.map((r) => r.wallet), ...detailCreators])) {
   const cr = await one(`SELECT * FROM creators WHERE wallet=?`, [w]);
   const toks = (await q(`SELECT ${TOKEN_COLS} FROM tokens WHERE creator=? ORDER BY created_at DESC LIMIT 100`, [w])).map(slim);
-  fs.writeFileSync(path.join(OUT, "c", `${w}.json`), JSON.stringify({ ...cr, tokens: toks, generated: t }));
+  const funded_siblings = cr?.funder ? await q(`SELECT wallet, launches, migrations, funded_sol, funded_at FROM creators WHERE funder=? AND wallet<>? ORDER BY launches DESC LIMIT 30`, [cr.funder, w]) : [];
+  fs.writeFileSync(path.join(OUT, "c", `${w}.json`), JSON.stringify({ ...cr, tokens: toks, funded_siblings, generated: t }));
   keepC.add(`${w}.json`);
 }
 for (const f of fs.readdirSync(path.join(OUT, "c"))) if (!keepC.has(f)) fs.unlinkSync(path.join(OUT, "c", f));
 
 const w = (f, o) => fs.writeFileSync(path.join(OUT, f), JSON.stringify(o));
-w("stats.json", stats); w("latest.json", latest); w("migrations.json", migrationsL); w("trending.json", { generated: t, by_vol: byVol, by_mcap: byMcap, movers }); w("creators.json", { generated: t, serial, winners });
+w("stats.json", stats); w("latest.json", latest); w("migrations.json", migrationsL); w("trending.json", { generated: t, by_vol: byVol, by_mcap: byMcap, movers }); w("creators.json", { generated: t, serial, winners, networks });
 console.log(`snapshot ${new Date(t * 1000).toISOString()}: launches24h=${launches.h24} mig24h=${migrations.h24} latest=${latest.length} details=${keep.size} creators=${keepC.size}`);
+
+process.exit(0);

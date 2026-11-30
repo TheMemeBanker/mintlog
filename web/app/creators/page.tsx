@@ -23,6 +23,14 @@ export default function CreatorsPage() {
           </tbody></table></div>
         </section>
       </div>
+      {c?.networks && c.networks.length > 0 && (
+        <section className="sec">
+          <div className="sec-h"><h2>Funding networks</h2><span className="lab">one wallet that seeded two or more creator wallets (traced on-chain)</span></div>
+          <div className="tbl"><table><thead><tr><th>Funder</th><th className="num">Creators</th><th className="num">Launches</th><th className="num">Migrated</th><th className="num">SOL out</th><th className="num">First seen</th></tr></thead><tbody>
+            {c.networks.map((n) => <tr key={n.funder}><td><a href={`https://solscan.io/account/${n.funder}`} target="_blank" rel="noopener noreferrer" className="mono">{short(n.funder, 6)}</a></td><td className="num">{nfmt(n.creators)}</td><td className="num">{nfmt(n.launches)}</td><td className="num">{nfmt(n.migrations)}</td><td className="num">{sol(n.sol)}</td><td className="num">{ago(n.first_funded, now)}</td></tr>)}
+          </tbody></table></div>
+        </section>
+      )}
       <Footer generated={c?.generated} />
     </div>
   );

@@ -136,6 +136,21 @@ function Inner() {
           </div>
         </div>
       </div>
+      {d?.origin_at != null && (
+        <section className="sec" style={{ paddingBottom: 0 }}>
+          <div className="sec-h"><h2>First buys on the curve</h2><span className="lab">read from the chain: the transactions right after the create</span></div>
+          <div className="stats" style={{ marginBottom: 12 }}>
+            <div><span className="lab">Same-block buyers</span><b className={(d.cb_same_slot ?? 0) >= 2 ? "down" : undefined}>{d.cb_same_slot == null ? "—" : nfmt(d.cb_same_slot)}</b><small>wallets that bought in the create block (not the creator)</small></div>
+            <div><span className="lab">Bundle (first 3 blocks)</span><b className={(d.cb_buyers ?? 0) >= 3 ? "down" : undefined}>{d.cb_buyers == null ? "—" : `${nfmt(d.cb_buyers)} wallets`}</b><small>{d.cb_sol != null ? `${sol(d.cb_sol)} in` : "—"}</small></div>
+            <div><span className="lab">Create block</span><b className="mono" style={{ fontSize: 16 }}>{d.create_slot ?? "—"}</b><small>{d.first_buyers && d.first_buyers.length ? `${d.first_buyers.length} buys shown` : "no buys found"}</small></div>
+          </div>
+          {d.first_buyers && d.first_buyers.length > 0 && (
+            <div className="tbl"><table><thead><tr><th>#</th><th>Block +</th><th>Wallet</th><th className="num">SOL</th><th>Tx</th></tr></thead><tbody>
+              {d.first_buyers.map((b, i) => <tr key={b.sig}><td className="mono" style={{ color: "var(--muted)" }}>{i + 1}</td><td className="num">{b.ds ?? "—"}</td><td className="mono"><a href={`https://solscan.io/account/${b.wallet}`} target="_blank" rel="noopener noreferrer">{short(b.wallet, 5)}</a>{b.creator ? <span className="pill amber" style={{ marginLeft: 6 }}>creator</span> : null}{b.ds != null && b.ds <= 2 && !b.creator ? <span className="pill red" style={{ marginLeft: 6 }}>early</span> : null}</td><td className="num">{b.sol.toFixed(3)}</td><td><a href={`https://solscan.io/tx/${b.sig}`} target="_blank" rel="noopener noreferrer" className="mono" style={{ fontSize: 12 }}>view</a></td></tr>)}
+            </tbody></table></div>
+          )}
+        </section>
+      )}
       {d?.early_done != null && (
         <section className="sec" style={{ paddingBottom: 0 }}>
           <div className="sec-h"><h2>First two minutes</h2><span className="lab">every trade on the curve from launch, captured live</span></div>

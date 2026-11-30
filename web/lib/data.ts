@@ -8,12 +8,14 @@ export type Token = {
   price_chg_1h: number | null; price_chg_24h: number | null; pair: string | null; dex: string | null; market_at: number | null; peak_mcap_usd: number | null;
   website: string | null; twitter: string | null; telegram: string | null; top10_pct: number | null; mint_auth: number | null; freeze_auth: number | null; supply: number | null;
   holders?: number | null; rug_score?: number | null; insiders?: number | null; lp_locked_pct?: number | null; enriched_at?: number | null;
+  cb_buyers?: number | null; cb_sol?: number | null; cb_same_slot?: number | null; create_slot?: number | null; origin_at?: number | null;
   early_buyers?: number | null; early_sol?: number | null; early_sells?: number | null; early_sell_sol?: number | null; bundle_buyers?: number | null; bundle_sol?: number | null; dev_sold_early?: number | null; early_trades?: number | null; early_done?: number | null; mcap_sol_live?: number | null; mcap_live_at?: number | null;
 };
 export type Holder = { address: string; owner?: string | null; amount: number | null; pct: number | null; insider?: boolean };
 export type Risk = { name: string; level?: string; score?: number; description?: string };
 export type EarlyTrade = { sig: string | null; trader: string | null; side: string; sol: number; tokens: number; mcap_sol: number | null; ms: number; seq: number };
-export type TokenDetail = Token & { early: EarlyTrade[]; sol_usd?: number | null; description?: string | null; uri?: string | null; create_sig?: string | null; migrate_sig?: string | null; bonding_curve?: string | null; enriched_at?: number | null; top_holders: Holder[] | null; risks?: Risk[] | null; creator_stats: { wallet: string; launches: number; migrations: number; first_seen: number; last_seen: number; sol_spent: number } | null; siblings: Token[]; events: { type: string; ts: number; sig: string | null }[]; generated: number };
+export type FirstBuy = { wallet: string; sol: number; slot: number; sig: string; ds: number | null; creator: boolean };
+export type TokenDetail = Token & { early: EarlyTrade[]; first_buyers?: FirstBuy[] | null; sol_usd?: number | null; description?: string | null; uri?: string | null; create_sig?: string | null; migrate_sig?: string | null; bonding_curve?: string | null; enriched_at?: number | null; top_holders: Holder[] | null; risks?: Risk[] | null; creator_stats: { wallet: string; launches: number; migrations: number; first_seen: number; last_seen: number; sol_spent: number } | null; siblings: Token[]; events: { type: string; ts: number; sig: string | null }[]; generated: number };
 export type Stats = {
   generated: number; since: number | null; sol_usd?: number | null;
   early?: { watched24h: number; bundled24h: number; dev_sold24h: number; median_buyers: number | null; median_sol: number | null };
@@ -24,7 +26,8 @@ export type Stats = {
   creators: { active24h: number; repeat24h: number; serial7d: number }; market: { withMarket24h: number; over50k24h: number; over1m7d: number; dead24h: number };
 };
 export type Trending = { generated: number; by_vol: Token[]; by_mcap: Token[]; movers: Token[] };
-export type Creators = { generated: number; serial: { wallet: string; launches7d: number; migrated7d: number; sol7d: number; last: number }[]; winners: { wallet: string; launches: number; migrations: number; first_seen: number; last_seen: number; sol_spent: number }[] };
+export type Network = { funder: string; creators: number; launches: number; migrations: number; sol: number | null; first_funded: number | null };
+export type Creators = { generated: number; networks?: Network[]; serial: { wallet: string; launches7d: number; migrated7d: number; sol7d: number; last: number }[]; winners: { wallet: string; launches: number; migrations: number; first_seen: number; last_seen: number; sol_spent: number }[] };
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 const bucket = () => Math.floor(Date.now() / 300000);

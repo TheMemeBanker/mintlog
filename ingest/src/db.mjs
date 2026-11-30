@@ -46,7 +46,14 @@ export async function migrate() {
   for (const s of SCHEMA) await db.execute(s);
   // additive columns (SQLite has no ADD COLUMN IF NOT EXISTS)
   for (const col of ["holders INTEGER", "rug_score INTEGER", "risks TEXT", "insiders INTEGER", "lp_locked_pct REAL", "launchpad_rc TEXT",
-                     "early_buyers INTEGER", "early_sol REAL", "early_sells INTEGER", "early_sell_sol REAL", "bundle_buyers INTEGER", "bundle_sol REAL", "dev_sold_early INTEGER", "early_trades INTEGER", "early_done INTEGER", "mcap_sol_live REAL", "mcap_live_at INTEGER"]) {
+                     "early_buyers INTEGER", "early_sol REAL", "early_sells INTEGER", "early_sell_sol REAL", "bundle_buyers INTEGER", "bundle_sol REAL", "dev_sold_early INTEGER", "early_trades INTEGER", "early_done INTEGER", "mcap_sol_live REAL", "mcap_live_at INTEGER",
+                     "cb_buyers INTEGER", "cb_sol REAL", "cb_same_slot INTEGER", "first_buyers TEXT", "create_slot INTEGER", "origin_at INTEGER"]) {
+    try { await db.execute(`ALTER TABLE tokens ADD COLUMN ${col}`); } catch {}
+  }
+  for (const col of ["funder TEXT", "funded_at INTEGER", "funded_sol REAL", "funder_busy INTEGER", "tx_count INTEGER", "origin_at INTEGER"]) {
+    try { await db.execute(`ALTER TABLE creators ADD COLUMN ${col}`); } catch {}
+  }
+  for (const col of ["__noop INTEGER"]) {
     try { await db.execute(`ALTER TABLE tokens ADD COLUMN ${col}`); } catch {}
   }
 }
